@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    Editor: title, properties, Markdown source + preview, backlinks
    ============================================================ */
@@ -31,47 +29,25 @@ function renderEditor() {
   const missing = outLinks(n).filter((t) => !noteByTitle(t));
   const mode = S.ui.mode;
   E.innerHTML = `
-    <div class="ed-bar" role="toolbar" aria-label="Editor tools">
-      ${n.projectId && S.projects.has(n.projectId) ? `<button class="btn sm" data-act="to-project" title="Back to the project">← ${esc(S.projects.get(n.projectId).name)}</button>` : '<button class="btn ghost sm mobile-only" data-act="back" aria-label="Back to list">←</button>'}
-      ${n.deleted ? `<span class="chip bad">In trash</span><button class="btn sm" data-act="restore">Restore</button><button class="btn sm danger" data-act="purge">Delete forever</button>` : `
-      <button class="btn sm" data-mode="edit" aria-pressed="${mode === 'edit'}">Edit</button>
-      <button class="btn sm" data-mode="split" aria-pressed="${mode === 'split'}">Split</button>
-      <button class="btn sm" data-mode="view" aria-pressed="${mode === 'view'}">View</button>
-      <span class="sep"></span>
-      <button class="btn ghost sm" data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-      <button class="btn ghost sm" data-fmt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-      <button class="btn ghost sm" data-fmt="h2" title="Heading">H</button>
-      <button class="btn ghost sm" data-fmt="task" title="Checklist item">☑</button>
-      <button class="btn ghost sm" data-fmt="code" title="Code">{ }</button>
-      <button class="btn ghost sm" data-fmt="wiki" title="Link to a note">[[ ]]</button>
-      <button class="btn ghost sm" data-fmt="card" title="Flashcard line">::</button>
-      <span class="sep"></span>
-      <button class="btn ghost sm" data-act="attach" title="Attach image (with text recognition), PDF, or file">Attach</button>
-      <button class="btn ghost sm" data-act="voice" id="voice-btn" title="Dictate">${voice.active ? '<span class="rec-dot"></span> Stop' : 'Dictate'}</button>
-      <span class="sep"></span>
-      <button class="btn ghost sm" data-act="summarize" title="Summarize this note">Summarize</button>
-      <button class="btn ghost sm" data-act="autotag" title="Suggest tags">Suggest tags</button>
-      <button class="btn ghost sm" data-act="ai-cards" title="Generate flashcards from this note">Make cards</button>
-      <span class="sep"></span>
-      <button class="btn ghost sm" data-act="history" title="Version history">History</button>
-      <button class="btn ghost sm" data-act="publish" title="Export as a read-only web page">Publish</button>
-      <button class="btn ghost sm" data-act="export" title="Export as Markdown">.md</button>
-      <button class="btn ghost sm danger" data-act="trash" title="Move to trash">Delete</button>`}
-    </div>
-    <div class="ed-meta">
-      <input class="ed-title" id="ed-title" value="${esc(n.title)}" placeholder="Untitled" aria-label="Title" ${n.deleted ? 'readonly' : ''}>
+    ${editorToolbar(n)}
+    <div class="ed-meta${impOf(n) ? ' has-imp' : ''}" style="${impStyle(n)}">
+      ${editorBreadcrumb(n)}
+      <div class="ed-title-row">${parentOf(n) ? `<span class="ed-title-sub" role="img" aria-label="Subpage of ${esc(parentOf(n).title || 'Untitled')}" title="Subpage of “${esc(parentOf(n).title || 'Untitled')}”">${ICONS.subpage}</span>` : ''}<input class="ed-title" id="ed-title" value="${esc(n.title)}" placeholder="Untitled" aria-label="Title" ${n.deleted ? 'readonly' : ''}></div>
       <div class="ed-props">
-        <select id="ed-folder" aria-label="Notebook">${folderOptions(n.folderId)}</select>
+        ${n.deleted ? '' : (() => { const l = impOf(n); return `<button class="imp-btn${l ? ' on' : ''}" id="ed-imp" style="${l ? `--imp:${esc(l.color)}` : ''}" aria-haspopup="menu" title="Importance: colours the line under the title. Edit the levels from this menu." aria-label="Importance: ${esc(l ? l.name : 'none')}">${l ? impDot(l) : ICONS.flag}<span>${esc(l ? l.name : 'Importance')}</span>${ICONS.caret}</button>`; })()}
+        <select id="ed-folder" aria-label="Notebook" class="${folderColor(n.folderId) ? 'fc-sel' : ''}" style="${folderColorStyle(n.folderId)}">${folderOptions(n.folderId)}</select>
         <label class="row" style="gap:4px"><input type="checkbox" id="ed-todo" ${n.isTodo ? 'checked' : ''}> Task</label>
         ${n.isTodo ? `
-          <select id="ed-status" aria-label="Status">${['todo', 'doing', 'done'].map((s) => `<option value="${s}"${n.status === s ? ' selected' : ''}>${{ todo: 'To do', doing: 'In progress', done: 'Done' }[s]}</option>`).join('')}</select>
+          <select id="ed-status" aria-label="Board column" title="Board column">${boardCols().map((c) => `<option value="${esc(c.id)}"${colOf(n).id === c.id ? ' selected' : ''}>${esc(c.name)}${c.done ? ' ✓' : ''}</option>`).join('')}</select>
+          <select id="ed-priority" aria-label="Priority" title="Priority"><option value="">No priority</option>${PRIORITIES.map(([k, l]) => `<option value="${k}"${n.priority === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
           <label class="row" style="gap:4px">Due <input type="date" id="ed-due" value="${esc(n.due || '')}"></label>
           <label class="row" style="gap:4px">Remind <input type="datetime-local" id="ed-remind" value="${esc(n.remindAt || '')}"></label>` : ''}
         <div class="tag-edit" id="ed-tags">${(n.tags || []).map((t) => `<span class="chip accent">#${esc(t)} <button class="btn ghost sm" style="padding:0 2px;color:inherit" data-rmtag="${esc(t)}" aria-label="Remove tag ${esc(t)}">×</button></span>`).join('')}<input id="ed-tag-in" placeholder="+ tag" aria-label="Add tag"></div>
       </div>
     </div>
     ${n.projectId && S.projects.has(n.projectId) && !n.deleted ? itemPropsBlock(n) : ''}
-    <div class="ed-body mode-${mode}">
+    <div class="ed-body mode-${mode}${impOf(n) ? ' has-imp' : ''}" style="${impStyle(n)}">
+      ${mode === 'rich' ? (() => { const r = richRender(n.body); RICH.blocks = r.blocks; RICH.noteId = n.id; RICH.range = null; RICH.trailingNl = /\n$/.test(n.body || ''); return `<div class="rich-wrap"><div class="md rich" id="ed-rich" contenteditable="${n.deleted ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Note body (visual editor)" data-ph="Start writing…">${r.html}</div></div>`; })() : ''}
       <div class="src"><textarea id="ed-src" spellcheck="true" aria-label="Note body (Markdown)" ${n.deleted ? 'readonly' : ''} placeholder="Write in Markdown. [[ links a note · question :: answer makes a flashcard">${esc(n.body)}</textarea></div>
       <div class="preview"><div class="md" id="ed-prev">${renderMd(n.body)}</div></div>
     </div>
@@ -80,6 +56,7 @@ function renderEditor() {
       <div class="row">${bl.map((b) => `<button class="chip" data-open="${b.id}">← ${esc(b.title || 'Untitled')}</button>`).join('') || '<span class="muted small">No notes link here yet.</span>'}</div>
       ${missing.length ? `<h4>Links to notes that don’t exist yet</h4><div class="row">${missing.map((t) => `<button class="chip" data-wlcreate="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''}</div>` : ''}
     <div class="ed-foot"><span id="ed-stats">${statText(n.body)}</span><span>Created ${fmtWhen(n.createdAt)}</span><span>Edited ${fmtWhen(n.updatedAt)}</span>${inVault ? '<span class="chip accent">🔒 encrypted vault</span>' : ''}<span id="ed-save" style="margin-left:auto">${saveState === 'saving' ? 'Saving…' : 'Saved'}</span></div>`;
+  fitToolbar(); watchToolbar();
 }
 function statText(b) { const w = (stripMd(b).match(/\S+/g) || []).length; return `${w} word${w === 1 ? '' : 's'} · ${b.length} chars`; }
 
@@ -93,39 +70,6 @@ const persistSoon = debounce(async () => {
 const refreshPreview = debounce(() => { const n = cur(); const p = $('#ed-prev'); if (n && p) p.innerHTML = renderMd(n.body); const st = $('#ed-stats'); if (st && n) st.textContent = statText(n.body); }, 160);
 
 function markDirty() { saveState = 'saving'; const s = $('#ed-save'); if (s) s.textContent = 'Saving…'; persistSoon(); }
-
-/* text insertion helpers */
-function insertAtCursor(text, selectInner) {
-  const ta = $('#ed-src'); if (!ta) return;
-  const { selectionStart: a, selectionEnd: b, value } = ta;
-  ta.value = value.slice(0, a) + text + value.slice(b);
-  const pos = a + (selectInner ?? text.length);
-  ta.setSelectionRange(pos, pos); ta.focus();
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-function wrapSel(before, after = before, placeholder = '') {
-  const ta = $('#ed-src'); if (!ta) return;
-  const { selectionStart: a, selectionEnd: b, value } = ta;
-  const sel = value.slice(a, b) || placeholder;
-  ta.value = value.slice(0, a) + before + sel + after + value.slice(b);
-  ta.setSelectionRange(a + before.length, a + before.length + sel.length); ta.focus();
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-function linePrefix(prefix) {
-  const ta = $('#ed-src'); if (!ta) return;
-  const { selectionStart: a, value } = ta;
-  const ls = value.lastIndexOf('\n', a - 1) + 1;
-  ta.value = value.slice(0, ls) + prefix + value.slice(ls);
-  ta.setSelectionRange(a + prefix.length, a + prefix.length); ta.focus();
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-function applyFmt(f) {
-  ({
-    bold: () => wrapSel('**', '**', 'bold'), italic: () => wrapSel('*', '*', 'italic'), h2: () => linePrefix('## '),
-    task: () => linePrefix('- [ ] '), code: () => wrapSel('`', '`', 'code'), wiki: () => wrapSel('[[', ']]', ''),
-    card: () => insertAtCursor('\nQuestion :: Answer\n', 1),
-  })[f]?.();
-}
 
 /* ---------- [[ autocomplete ---------- */
 let ac = null;
@@ -204,12 +148,14 @@ function editorEvents() {
       }
       return render();
     }
-    if (id === 'ed-todo') { n.isTodo = e.target.checked; if (n.isTodo && !n.status) n.status = 'todo'; await saveNote(n, { snapshot: false }); return render(); }
-    if (id === 'ed-status') { n.status = e.target.value; n.done = n.status === 'done'; await saveNote(n, { snapshot: false }); return render(); }
+    if (id === 'ed-todo') { n.isTodo = e.target.checked; if (n.isTodo && !colById(n.status)) applyTaskCol(n, newTaskStatus()); await saveNote(n, { snapshot: false }); return render(); }
+    if (id === 'ed-status') { applyTaskCol(n, e.target.value); await saveNote(n, { snapshot: false }); return render(); }
+    if (id === 'ed-priority') { n.priority = e.target.value; await saveNote(n, { snapshot: false }); return renderList(); }
     if (id === 'ed-due') { n.due = e.target.value; await saveNote(n, { snapshot: false }); return renderList(); }
     if (id === 'ed-remind') { n.remindAt = e.target.value; n.reminded = false; await saveNote(n, { snapshot: false }); if (n.remindAt) ensureNotifyPermission(); return; }
   });
   E.addEventListener('keydown', (e) => {
+    if (toolbarKeys(e)) return;
     if (e.target.id === 'ed-tag-in' && (e.key === 'Enter' || e.key === ',')) {
       e.preventDefault(); const v = e.target.value.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
       const n = cur(); if (v && n && !n.tags.includes(v)) { n.tags.push(v); saveNote(n, { snapshot: false }).then(() => { render(); $('#ed-tag-in')?.focus(); }); }
@@ -223,8 +169,7 @@ function editorEvents() {
       if (e.key === 'Escape') { e.preventDefault(); return closeAc(); }
     }
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); applyFmt('bold'); }
-    if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); applyFmt('italic'); }
+    if (formatKeys(e)) return;
     if (e.key === 'Tab' && !mod) { e.preventDefault(); insertAtCursor('  '); }
     if (e.key === 'Enter' && !mod && !e.shiftKey) {
       // continue lists
@@ -241,7 +186,7 @@ function editorEvents() {
   });
   E.addEventListener('blur', (e) => { if (e.target.id === 'ed-src') setTimeout(closeAc, 150); }, true);
   E.addEventListener('paste', async (e) => {
-    if (e.target.id !== 'ed-src') return;
+    if (e.target.id !== 'ed-src' && !e.target.closest?.('#ed-rich')) return;
     const img = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
     if (img) { e.preventDefault(); await attachImage(img.getAsFile(), true); }
   });
@@ -253,8 +198,10 @@ function editorEvents() {
     const ob = e.target.closest('#item-props [data-opt]'); if (ob) { ob.setAttribute('aria-pressed', ob.getAttribute('aria-pressed') !== 'true'); return onItemPropChange(ob); }
     const b = e.target.closest('button'); if (!b) return;
     const n = cur();
-    if (b.dataset.mode) { S.ui.mode = b.dataset.mode; S.settings.editorMode = S.ui.mode; saveSettings(); return renderEditor(); }
+    if (b.dataset.mode) return setEditorMode(b.dataset.mode);
     if (b.dataset.fmt) return applyFmt(b.dataset.fmt);
+    if (b.dataset.tbmenu) return toolbarMenu(b.dataset.tbmenu, b);
+    if (b.id === 'ed-imp') return impMenu([n.id], b, b);
     if (b.dataset.open) return openNote(b.dataset.open);
     if (b.dataset.wlcreate) return followWikiLink(b.dataset.wlcreate);
     if (b.dataset.rmtag) { n.tags = n.tags.filter((t) => t !== b.dataset.rmtag); await saveNote(n, { snapshot: false }); return render(); }
@@ -266,7 +213,8 @@ function editorEvents() {
       case 'unlock': return unlockDialog(n.folderId);
       case 'back': return setPane('list');
       case 'to-project': return openProject(n.projectId);
-      case 'trash': n.deleted = now(); await saveNote(n, { snapshot: false, touch: false }); toast('Moved to trash'); S.ui.noteId = null; return render();
+      case 'more': return openNoteMenu([n.id], b, b);
+      case 'trash': if (!n.locked) return deleteNotes([n.id]); n.deleted = now(); await saveNote(n, { snapshot: false, touch: false }); toast('Moved to trash'); S.ui.noteId = null; return render();
       case 'restore': n.deleted = 0; await saveNote(n, { snapshot: false }); toast('Restored'); return render();
       case 'purge': return confirmDialog('Delete forever?', `“${n.title || 'Untitled'}” and its history will be permanently deleted.`, 'Delete forever', () => purgeNotes([n]));
       case 'attach': return attachDialog();
@@ -278,6 +226,7 @@ function editorEvents() {
       case 'ai-insert': if (aiPanel?.insert) { n.body = aiPanel.insert + n.body; aiPanel = null; await saveNote(n); toast('Added to the top of the note'); } return renderEditor();
       case 'ai-append': if (aiPanel?.insert) { n.body = n.body.replace(/\s*$/, '') + aiPanel.insert; aiPanel = null; await saveNote(n); toast('Flashcards added'); } return renderEditor();
       case 'history': return historyDialog(n);
+      case 'print': return openPrint({ target: 'note' });
       case 'publish': return publishNote(n);
       case 'export': return download(safeName(n.title) + '.md', noteToMd(n), 'text/markdown');
     }
@@ -291,7 +240,8 @@ async function addResourceWithId(r) {
 const safeName = (s) => (s || 'Untitled').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80).trim() || 'Untitled';
 function noteToMd(n) {
   const fm = ['---', `title: ${JSON.stringify(n.title || '')}`, `id: ${n.id}`, `notebook: ${JSON.stringify(folderPath(n.folderId))}`, `tags: [${(n.tags || []).map((t) => JSON.stringify(t)).join(', ')}]`, `created: ${new Date(n.createdAt).toISOString()}`, `updated: ${new Date(n.updatedAt).toISOString()}`];
-  if (n.isTodo) fm.push(`task: true`, `status: ${n.status || 'todo'}`, `due: ${n.due || ''}`);
+  if (n.isTodo) fm.push(`task: true`, `status: ${n.status || 'todo'}`, `column: ${JSON.stringify(colOf(n).name)}`, `done: ${!!n.done}`, `priority: ${n.priority || ''}`, `due: ${n.due || ''}`);
+  if (impOf(n)) fm.push(`importance: ${JSON.stringify(impOf(n).name)}`);
   fm.push('---', '');
   return fm.join('\n') + n.body.replace(/\(gsres:\/\/([a-z0-9]+)\)/g, (m, id) => { const r = S.resources.get(id); return r ? `(${r.data})` : m; });
 }

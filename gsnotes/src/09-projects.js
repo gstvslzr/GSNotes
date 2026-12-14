@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    Projects: typed fields, items-as-notes, and saved views
    (Grid, Kanban, Calendar, Timeline, Charts, Gallery)
@@ -884,7 +882,7 @@ async function importCsvProject(fileArg) {
   const d = openDialog(`${dlgHead('Import CSV as a project')}
     <form class="dialog-b" id="ic-form">
       <label class="field">Project name<input class="input" id="ic-name" value="${esc(f.name.replace(/\.(csv|txt)$/i, ''))}" required></label>
-      <p class="small muted" style="margin:0">${data.length} rows · ${head.length} columns. Check the field types GSNotes guessed.</p>
+      <p class="small muted" style="margin:0">${data.length} rows · ${head.length} columns. Check the field types MyGSNotes+ guessed.</p>
       <div class="ic-cols">${cols.map((c) => `<div class="row"><span class="grow">${esc(c.name)}${c.i === titleIdx ? ' <span class="chip accent">Title</span>' : ''}</span>${c.i === titleIdx ? '' : `<select class="select" data-ic="${c.i}" style="width:auto" aria-label="Type for ${esc(c.name)}">${FIELD_TYPES.map(([k, l]) => `<option value="${k}"${k === c.type ? ' selected' : ''}>${l}</option>`).join('')}</select>`}<span class="small muted mono" style="width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((data.find((r) => (r[c.i] || '').trim()) || [])[c.i] || '')}</span></div>`).join('')}</div>
     </form><div class="dialog-f"><button class="btn" data-close>Cancel</button><button class="btn primary" form="ic-form">Import ${data.length} rows</button></div>`, { wide: true });
   $('#ic-form', d.el).onsubmit = async (e) => {

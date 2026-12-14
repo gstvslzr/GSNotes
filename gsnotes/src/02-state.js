@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    State, persistence, vaults, versions
    ============================================================ */
@@ -27,21 +25,21 @@ const vaultUnlocked = (fid) => S.keys.has(fid);
 const noteVisible = (n) => !n.locked;
 
 async function persistNote(n) {
-  const base = { id: n.id, folderId: n.folderId, projectId: n.projectId || null, createdAt: n.createdAt, updatedAt: n.updatedAt, deleted: n.deleted || 0 };
+  const base = { id: n.id, folderId: n.folderId, parentId: n.parentId || null, listOrder: typeof n.listOrder === 'number' ? n.listOrder : undefined, projectId: n.projectId || null, createdAt: n.createdAt, updatedAt: n.updatedAt, deleted: n.deleted || 0 };
   if (isVaultFolder(n.folderId)) {
     const key = S.keys.get(n.folderId);
     if (!key) throw new Error('Unlock the vault before saving to it.');
-    const { title, body, tags, isTodo, done, status, due, remindAt, reminded, props } = n;
-    base.enc = await Crypt.enc(key, { title, body, tags, isTodo, done, status, due, remindAt, reminded, props });
+    const { title, body, tags, isTodo, done, status, due, remindAt, reminded, props, eventRef, priority, boardOrder, doneAt, importance } = n;
+    base.enc = await Crypt.enc(key, { title, body, tags, isTodo, done, status, due, remindAt, reminded, props, eventRef, priority, boardOrder, doneAt, importance });
     await DB.put('notes', base);
   } else {
-    await DB.put('notes', { ...base, title: n.title, body: n.body, tags: n.tags, isTodo: n.isTodo, done: n.done, status: n.status, due: n.due, remindAt: n.remindAt, reminded: n.reminded, props: n.props || {} });
+    await DB.put('notes', { ...base, title: n.title, body: n.body, tags: n.tags, isTodo: n.isTodo, done: n.done, status: n.status, due: n.due, remindAt: n.remindAt, reminded: n.reminded, priority: n.priority || '', importance: n.importance || '', boardOrder: n.boardOrder, doneAt: n.doneAt || 0, props: n.props || {}, calLink: n.calLink || null, eventRef: n.eventRef || null });
   }
 }
 
 function newNote(over = {}) {
   const t = now();
-  return { id: uid(), folderId: S.ui.filter.type === 'folder' ? S.ui.filter.id : (S.settings.inboxFolder || null), title: '', body: '', tags: [], projectId: null, props: {}, isTodo: false, done: false, status: 'todo', due: '', remindAt: '', reminded: false, createdAt: t, updatedAt: t, deleted: 0, ...over };
+  return { id: uid(), folderId: S.ui.filter.type === 'folder' ? S.ui.filter.id : (S.settings.inboxFolder || null), title: '', body: '', tags: [], projectId: null, props: {}, isTodo: false, done: false, status: S.settings ? newTaskStatus() : 'todo', priority: '', importance: S.settings ? impDefault() : '', due: '', remindAt: '', reminded: false, createdAt: t, updatedAt: t, deleted: 0, ...over };
 }
 
 async function saveNote(n, { snapshot = true, touch = true } = {}) {
@@ -133,6 +131,21 @@ function applyTheme() {
 function folderPath(fid) { const parts = []; let f = S.folders.get(fid); let guard = 0; while (f && guard++ < 20) { parts.unshift(f.name); f = S.folders.get(f.parentId); } return parts.join(' / '); }
 function childFolders(pid) { return [...S.folders.values()].filter((f) => (f.parentId || null) === (pid || null)).sort((a, b) => a.name.localeCompare(b.name)); }
 function descendantIds(fid) { const out = [fid]; for (const c of childFolders(fid)) out.push(...descendantIds(c.id)); return out; }
+/* ---------- notebook colour tags ---------- */
+const FOLDER_COLORS = [
+  ['#e03131', 'Red'], ['#e8590c', 'Orange'], ['#f08c00', 'Amber'], ['#2f9e44', 'Green'], ['#0c8599', 'Teal'],
+  ['#1c7ed6', 'Blue'], ['#4c6ef5', 'Indigo'], ['#9c36b5', 'Purple'], ['#d6336c', 'Pink'], ['#868e96', 'Grey'],
+];
+const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+/** The notebook's own colour tag, or '' when it has none. */
+const folderColor = (fid) => { const c = fid ? S.folders.get(fid)?.color : ''; return isHexColor(c) ? c : ''; };
+/** Inline style for an element tinted with a notebook's colour (sets --fc). */
+const folderColorStyle = (fid) => { const c = folderColor(fid); return c ? `--fc:${c}` : ''; };
+async function setFolderColor(fid, color) {
+  const f = S.folders.get(fid); if (!f) return;
+  f.color = isHexColor(color) ? color.toLowerCase() : ''; f.updatedAt = now();
+  await DB.put('folders', f);
+}
 async function ensureFolder(name, opts = {}) {
   let f = [...S.folders.values()].find((x) => x.name === name && !x.parentId && !x.vault);
   if (!f) { f = { id: uid(), name, parentId: null, createdAt: now(), ...opts }; S.folders.set(f.id, f); await DB.put('folders', f); }
@@ -173,7 +186,7 @@ async function seed() {
   const d = (days) => { const x = new Date(); x.setDate(x.getDate() + days); return ymd(x); };
   const mk = (o) => ({ ...newNote(), ...o });
   const notes = [
-    mk({ folderId: inbox.id, title: 'Welcome to GSNotes', tags: ['sample', 'guide'], body:
+    mk({ folderId: inbox.id, title: 'Welcome to MyGSNotes+', tags: ['sample', 'guide'], body:
 `These are **sample notes** so you can see each feature working. Delete them any time.
 
 ## Find your way
@@ -209,10 +222,10 @@ LDAPS :: 636/TCP
 SNMP (queries) :: 161/UDP
 Kerberos :: 88/TCP and UDP
 
-Related: [[Welcome to GSNotes]]` }),
+Related: [[Welcome to MyGSNotes+]]` }),
     mk({ folderId: projects.id, title: 'Project Alpha plan', tags: ['project', 'alpha'], body:
 `## Goal
-Move the team wiki into GSNotes and retire the old shared drive folder.
+Move the team wiki into MyGSNotes+ and retire the old shared drive folder.
 
 ## Milestones
 1. Export the old pages as Markdown
@@ -238,6 +251,9 @@ Back to [[Project Alpha plan]].` }),
     mk({ folderId: inbox.id, title: 'Back up notes to a folder', tags: ['admin'], isTodo: true, status: 'done', done: true, due: d(-2), body: 'Settings → Sync → Choose folder. Pick a folder inside OneDrive or Dropbox to keep a cloud copy.' }),
     mk({ folderId: tpl.id, title: 'Daily note', tags: ['template'], body:
 `# {{weekday}}, {{date}}
+
+## Agenda
+{{agenda}}
 
 ## Top 3
 - [ ]
@@ -269,7 +285,8 @@ Back to [[Project Alpha plan]].` }),
 function fillTemplate(body, title) {
   const d = new Date();
   return body.replace(/\{\{date\}\}/g, ymd(d)).replace(/\{\{time\}\}/g, hm(d)).replace(/\{\{title\}\}/g, title || '')
-    .replace(/\{\{weekday\}\}/g, d.toLocaleDateString(undefined, { weekday: 'long' }));
+    .replace(/\{\{weekday\}\}/g, d.toLocaleDateString(undefined, { weekday: 'long' }))
+    .replace(/\{\{agenda\}\}/g, () => agendaMarkdown(ymd(d)));
 }
 async function getOrCreateDaily(silent) {
   const title = ymd();

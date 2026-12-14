@@ -1,13 +1,18 @@
 {
   "name": "",
   "owner": "",
-  "description": "GS Notes",
+  "description": "MyGSNotes+ \u2014 private, offline-first Markdown notes (Linux desktop app and PWA)",
   "license": "MIT",
   "author": "Gustavo Salazar",
   "visibility": "public",
-  "version": "26.10.4",
+  "version": "26.12.15",
   "topics": [
-    "Note App"
+    "Note App",
+    "markdown",
+    "notes",
+    "offline-first",
+    "electron",
+    "pwa"
   ],
   "release_assets": [],
   "security_contact": "",

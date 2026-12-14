@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    Markdown rendering, wiki links, flashcard parsing
    ============================================================ */
@@ -37,8 +35,19 @@ function setupMarked() {
         renderer(t) { const ex = !!noteByTitle(t.target); return `<a href="#" class="wl${ex ? '' : ' missing'}" data-wl="${esc(t.target)}" title="${ex ? 'Open' : 'Create'} “${esc(t.target)}”">${esc(t.alias)}</a>`; },
       },
       {
+        name: 'mark', level: 'inline',
+        start(src) { const i = src.indexOf('=='); return i < 0 ? undefined : i; },
+        tokenizer(src) {
+          const m = /^==(?=\S)([^=\n]*?\S)==(?!=)/.exec(src);
+          if (m) return { type: 'mark', raw: m[0], tokens: this.lexer.inlineTokens(m[1]) };
+        },
+        renderer(t) { return `<mark>${this.parser.parseInline(t.tokens)}</mark>`; },
+      },
+      {
         name: 'card', level: 'block',
-        start(src) { const m = src.match(/^[^\n]+? :: [^\n]+/m); return m ? m.index : undefined; },
+        start(src) { // only report lines the tokenizer will accept, or marked splits the paragraph one letter at a time
+          for (const m of src.matchAll(/^([^\n]+?) :: [^\n]+/gm)) if (!/^\s*([-*>#|]|```)/.test(m[1]) && / :: /.test(m[0].replace(/`[^`\n]*`/g, ''))) return m.index;
+        },
         tokenizer(src) {
           const m = /^([^\n]+?) :: ([^\n]+)(?:\n|$)/.exec(src);
           if (m && !/^\s*([-*>#|]|```)/.test(m[1]) && / :: /.test(m[0].replace(/`[^`\n]*`/g, ''))) return { type: 'card', raw: m[0], front: m[1].trim(), back: m[2].trim() };
@@ -54,7 +63,8 @@ function setupMarked() {
       image(href, title, text) {
         let src = href || '';
         if (src.startsWith('gsres://')) { const r = S.resources.get(src.slice(8)); src = r ? r.data : ''; if (!r) return `<span class="chip">missing attachment</span>`; }
-        return `<img src="${esc(src)}" alt="${esc(text || '')}"${title ? ` title="${esc(title)}"` : ''}>`;
+        const rid = (href || '').startsWith('gsres://') ? href.slice(8) : '';
+        return `<img src="${esc(src)}" alt="${esc(text || '')}"${title ? ` title="${esc(title)}"` : ''}${rid ? ` data-res="${esc(rid)}"` : ''}>`;
       },
     },
   });

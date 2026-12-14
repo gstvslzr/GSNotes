@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 Gustavo Salazar
-"""Build GSNotes: dist/ (installable PWA) and preview/gsnotes.html (single-file preview)."""
+"""Build MyGSNotes+: dist/ (installable PWA) and preview/gsnotes.html (single-file preview)."""
 import json, os, re, glob, hashlib
 from PIL import Image, ImageDraw, ImageFont
 
@@ -33,7 +31,7 @@ index = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
 open(os.path.join(DIST, 'index.html'), 'w').write(index)
 
 manifest = {
-  "name": "GSNotes", "short_name": "GSNotes", "description": "Private, offline-first Markdown notes.",
+  "name": "MyGSNotes+", "short_name": "MyGSNotes+", "description": "Private, offline-first Markdown notes. © 2026 Gustavo Salazar.",
   "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "display_override": ["window-controls-overlay", "standalone"],
   "background_color": "#eef1f5", "theme_color": "#2547c9", "categories": ["productivity"],
   "icons": [
@@ -46,7 +44,7 @@ manifest = {
 }
 json.dump(manifest, open(os.path.join(DIST, 'manifest.webmanifest'), 'w'), indent=2)
 
-sw = r"""/* GSNotes service worker — offline app shell + cached libraries */
+sw = r"""/* MyGSNotes+ service worker — offline app shell + cached libraries */
 const VERSION = 'gsnotes-%s';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
@@ -85,10 +83,10 @@ def icon(size, maskable=False):
     fold = (x1 - x0) * .28
     d.polygon([(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)], fill=(238, 242, 255, 255))
     d.polygon([(x1 - fold, y0), (x1 - fold, y0 + fold), (x1, y0 + fold)], fill=(168, 186, 245, 255))
-    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', int((x1 - x0) * .42))
-    tb = d.textbbox((0, 0), 'GS', font=font)
+    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', int((x1 - x0) * .34))
+    tb = d.textbbox((0, 0), 'GS+', font=font)
     tx = x0 + ((x1 - x0) - (tb[2] - tb[0])) / 2 - tb[0]; ty = y0 + ((y1 - y0) - (tb[3] - tb[1])) / 2 - tb[1] + (y1 - y0) * .05
-    d.text((tx, ty), 'GS', font=font, fill=blue)
+    d.text((tx, ty), 'GS+', font=font, fill=blue)
     return img
 icon(192).save(os.path.join(DIST, 'icons', 'icon-192.png'))
 icon(512).save(os.path.join(DIST, 'icons', 'icon-512.png'))

@@ -1,8 +1,9 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 'use strict';
+const APP_NAME = 'MyGSNotes+';
+const APP_VERSION = '26.12.15';
+const APP_COPYRIGHT = '© 2026 Gustavo Salazar';
 /* ============================================================
-   GSNotes — core utilities, storage (IndexedDB), crypto
+   MyGSNotes+ — core utilities, storage (IndexedDB), crypto
    ============================================================ */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -84,12 +85,12 @@ function loadScript(src, globalName) {
 
 /* ---------- IndexedDB wrapper with in-memory fallback ---------- */
 const DB = (() => {
-  const STORES = ['notes', 'folders', 'versions', 'cards', 'resources', 'meta', 'projects'];
+  const STORES = ['notes', 'folders', 'versions', 'cards', 'resources', 'meta', 'projects', 'events'];
   let db = null, mem = null;
   function open() {
     return new Promise((res) => {
       try {
-        const req = indexedDB.open('gsnotes', 2);
+        const req = indexedDB.open('gsnotes', 3);
         req.onupgradeneeded = () => {
           const d = req.result;
           for (const s of STORES) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
@@ -142,7 +143,7 @@ const Crypt = {
 const STOP = new Set('a an and are as at be but by for from has have he her his i if in into is it its me my no not of on or our she so than that the their them then there these they this to was we were what when which who will with you your de la el en y los las un una que por con para del al lo se es su'.split(' '));
 const tokens = (s) => (s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9][a-z0-9+#.'-]*[a-z0-9+#]|[a-z0-9]/g) || []).filter((w) => !STOP.has(w));
 function stripMd(s) {
-  return String(s || '').replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return String(s || '').replace(/\\([\\`*_{}\[\]()#+\-.!~=>|<])/g, '$1').replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
     .replace(/<\/?(details|summary)>/g, ' ').replace(/^\s*([-*+]|\d+\.)\s+(\[[ xX]\]\s*)?/gm, '').replace(/[#>*_`~|]+/g, ' ').replace(/(^|\s)-{2,}(\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
 }

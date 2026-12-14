@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    AI assistant (Ollama / OpenAI-compatible, with offline fallbacks)
    ============================================================ */
@@ -141,7 +139,7 @@ async function aiCards(n) {
 const voice = { active: false, rec: null, target: null, btn: null };
 function toggleVoice(target, btn) { if (voice.active) return stopVoice(); startVoice(target, btn); }
 function startVoice(target, btn) {
-  if (IS_DESKTOP) return toast('Dictation is not available in the desktop app: it relies on a speech service that only Chrome, Edge and Safari provide. Open GSNotes in one of those browsers to dictate.', true, 7000);
+  if (IS_DESKTOP) return toast('Dictation is not available in the desktop app: it relies on a speech service that only Chrome, Edge and Safari provide. Open MyGSNotes+ in one of those browsers to dictate.', true, 7000);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return toast('This browser has no built-in dictation. Use Chrome, Edge or Safari, or your operating system’s dictation (Win+H on Windows, Fn Fn on Mac).', true, 6000);
   const rec = new SR(); rec.lang = S.settings.voiceLang; rec.continuous = true; rec.interimResults = false;
@@ -231,7 +229,7 @@ async function attachPdf(file) {
    Sync, backup, import
    ============================================================ */
 async function buildPayload() {
-  return { app: 'gsnotes', version: 1, exportedAt: new Date().toISOString(), folders: await DB.all('folders'), notes: await DB.all('notes'), cards: await DB.all('cards'), resources: await DB.all('resources'), projects: await DB.all('projects'), tombstones: S.tombstones };
+  return { app: 'gsnotes', version: 1, exportedAt: new Date().toISOString(), folders: await DB.all('folders'), notes: await DB.all('notes'), cards: await DB.all('cards'), resources: await DB.all('resources'), projects: await DB.all('projects'), board: boardCfg(), importance: impCfg(), tombstones: S.tombstones };
 }
 async function sealPayload(p) {
   const pass = S.settings.sync.passphrase; if (!pass) return p;
@@ -239,7 +237,7 @@ async function sealPayload(p) {
   return { app: 'gsnotes', version: 1, encrypted: true, salt, box: await Crypt.enc(key, p) };
 }
 async function openPayload(p, askPass = true) {
-  if (!p || p.app !== 'gsnotes') throw new Error('That file is not a GSNotes backup or sync file.');
+  if (!p || p.app !== 'gsnotes') throw new Error('That file is not a MyGSNotes+ backup or sync file.');
   if (!p.encrypted) return p;
   let pass = S.settings.sync.passphrase;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -278,6 +276,8 @@ async function mergePayload(p) {
   for (const x of p.projects || []) { if (tomb.has(x.id)) continue; const l = lp.get(x.id); if (!l || (x.updatedAt || 0) > (l.updatedAt || 0)) await DB.put('projects', x); }
   const lr = new Set((await DB.all('resources')).map((r) => r.id));
   for (const r of p.resources || []) if (!lr.has(r.id) && !tomb.has(r.noteId)) await DB.put('resources', r);
+  if (p.board && Array.isArray(p.board.columns) && p.board.columns.length && (p.board.updatedAt || 0) > (boardCfg().updatedAt || 0)) { S.settings.board = structuredClone(p.board); await saveSettings(); } // newer board layout wins, like notes
+  if (p.importance && Array.isArray(p.importance.levels) && p.importance.levels.length && (p.importance.updatedAt || 0) > (impCfg().updatedAt || 0)) { S.settings.importance = structuredClone(p.importance); await saveSettings(); }
   await reloadFromDB();
   return { added, updated };
 }
@@ -322,7 +322,9 @@ async function importMarkdown() {
   for (const f of files) {
     const { meta, body } = parseFrontMatter(await f.text());
     const title = meta.title || f.name.replace(/\.(md|markdown|txt)$/i, '');
-    const n = newNote({ folderId: fid, title, body: body.trim(), tags: Array.isArray(meta.tags) ? meta.tags.map(String) : [], isTodo: meta.task === true, status: meta.status || 'todo', due: meta.due || '' });
+    const n = newNote({ folderId: fid, title, body: body.trim(), tags: Array.isArray(meta.tags) ? meta.tags.map(String) : [], isTodo: meta.task === true, status: meta.status || newTaskStatus(), done: meta.done === true || meta.done === 'true', priority: ['urgent', 'high', 'med', 'low'].includes(meta.priority) ? meta.priority : '', due: meta.due || '' });
+    if (meta.importance !== undefined) n.importance = impFromText(meta.importance);
+    if (n.isTodo && !colById(n.status)) applyTaskCol(n, n.done ? statusForDone(n, true) : newTaskStatus());
     if (meta.created && !isNaN(Date.parse(meta.created))) n.createdAt = Date.parse(meta.created);
     await saveNote(n, { snapshot: false });
   }
@@ -403,7 +405,7 @@ async function syncNow() {
   if (!s.dirName && !s.webdavUrl) { toast('Set up folder or WebDAV sync first.'); go('settings'); }
 }
 async function wipeAll() {
-  for (const st of ['notes', 'folders', 'versions', 'cards', 'resources', 'meta', 'projects']) await DB.clear(st);
+  for (const st of ['notes', 'folders', 'versions', 'cards', 'resources', 'meta', 'projects', 'events']) await DB.clear(st);
   toast('All data erased. Reloading…'); setTimeout(() => location.reload(), 900);
 }
 
@@ -411,10 +413,10 @@ async function wipeAll() {
    Reminders, auto-lock, install, keyboard
    ============================================================ */
 async function ensureNotifyPermission() {
-  if (!('Notification' in window)) return toast('This browser can’t show notifications. Reminders will appear inside GSNotes.', false, 4500);
+  if (!('Notification' in window)) return toast('This browser can’t show notifications. Reminders will appear inside MyGSNotes+.', false, 4500);
   if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
   if (Notification.permission === 'granted') { if (!S.settings.remindersOn) { S.settings.remindersOn = true; saveSettings(); } }
-  else toast('Notifications are blocked, so reminders will appear inside GSNotes.', false, 4500);
+  else toast('Notifications are blocked, so reminders will appear inside MyGSNotes+.', false, 4500);
 }
 function checkReminders() {
   const t = new Date(); const nowLocal = `${ymd(t)}T${hm(t)}`;
@@ -423,7 +425,7 @@ function checkReminders() {
     n.reminded = true; saveNote(n, { snapshot: false, touch: false });
     const body = n.due ? `Due ${n.due}` : 'Reminder';
     if (S.settings.remindersOn && 'Notification' in window && Notification.permission === 'granted') {
-      try { const no = new Notification(n.title || 'GSNotes reminder', { body, tag: n.id }); no.onclick = () => { window.focus(); openNote(n.id); }; } catch { toast(`⏰ ${n.title} — ${body}`, false, 8000); }
+      try { const no = new Notification(n.title || 'MyGSNotes+ reminder', { body, tag: n.id }); no.onclick = () => { window.focus(); openNote(n.id); }; } catch { toast(`⏰ ${n.title} — ${body}`, false, 8000); }
     } else toast(`⏰ ${n.title || 'Reminder'} — ${body}`, false, 8000);
   }
 }
@@ -436,11 +438,15 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); defe
 function globalKeys(e) {
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === 'Escape') { const s = $$('#overlay .scrim').pop(); if (s) { s.remove(); e.preventDefault(); return; } }
+  if (mod && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!$('#overlay .scrim')) openPrint({ pdf: e.shiftKey }); return; }
+  if (e.key === 'F1') { e.preventDefault(); $$('#overlay .scrim').forEach((x) => x.remove()); return openHelp(); }
   if ($('#overlay .scrim')) return;
+  if (e.key === '?' && !mod && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { e.preventDefault(); return openHelp('keys'); }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); return openPalette(); }
   if (e.altKey && e.code === 'KeyQ') { e.preventDefault(); return quickCapture(); }
   if (e.altKey && e.code === 'KeyN') { e.preventDefault(); return createNote(); }
-  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); const n = cur(); if (n && !n.locked) { saveNote(n).then(() => maybeSnapshot(n, true)).then(() => toast('Saved')); } return; }
+  if (modeKeys(e)) return;
+  if (mod && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); const n = cur(); if (n && !n.locked) { saveNote(n).then(() => maybeSnapshot(n, true)).then(() => toast('Saved')); } return; }
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); if (S.ui.view !== 'notes') go('notes'); setTimeout(() => $('#q')?.focus(), 20); return; }
   if (S.ui.view === 'cards' && study && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
     if (e.code === 'Space' && !study.shown) { e.preventDefault(); study.shown = true; renderView(); }

@@ -1,14 +1,16 @@
-# Build GSNotes — a private, offline-first Markdown notes app
+# Build MyGSNotes+ — a private, offline-first Markdown notes app
+
+Version 26.12.15 · © 2026 Gustavo Salazar · By Gustavo Salazar
 
 ## Role
 You are a senior full-stack engineer and product designer. Build a complete, working app, not a mockup. Run it and check that it works before you call it done.
 
-## What GSNotes is
-GSNotes is a personal note-taking app in the spirit of Joplin and OneNote. It is for one user who writes in English and Spanish and works on Windows, Linux and a phone. Notes are plain Markdown, stored on the user's own device. There is no account, no server and no telemetry.
+## What MyGSNotes+ is
+MyGSNotes+ is a personal note-taking app in the spirit of Joplin and OneNote. It is for one user who writes in English and Spanish and works on Windows, Linux and a phone. Notes are plain Markdown, stored on the user's own device. There is no account, no server and no telemetry.
 
 ## Deliverables
 1. An installable PWA: static files (index.html, manifest.webmanifest, sw.js, and icons at 192, 512 and maskable 512). It must work offline after the first load.
-2. A Linux desktop app: an Electron wrapper around the same code, packaged as an amd64 .deb with a launcher, icons and quick actions.
+2. A Linux desktop app named MyGSNotes+ (version 26.10.03, “© 2026 Gustavo Salazar”, “By Gustavo Salazar” shown in the sidebar and in About): an Electron wrapper around the same code, packaged as an amd64 .deb (package mygsnotes-plus) with a launcher, icons and quick actions.
 3. One source tree, plus a build script that produces both deliverables from it.
 4. A README covering how to run and install the app, the features, keyboard shortcuts, known limits and rebuild steps.
 5. A test report saying what you verified by actually running it and what you could not verify.
@@ -125,7 +127,7 @@ GSNotes is a personal note-taking app in the spirit of Joplin and OneNote. It is
     - Warn the user if the note comes from a vault.
 
 ## Projects: databases with multiple views
-18. **Projects.** A project is a table of items with typed fields, shown through any number of saved views. Think of a Notion database, built into GSNotes.
+18. **Projects.** A project is a table of items with typed fields, shown through any number of saved views. Think of a Notion database, built into MyGSNotes+.
     - **Fields:** text, number (plain, currency or percent), select and multi-select (options with colors), date, checkbox and URL. The title field is always present. Fields can be added, renamed, reordered, retyped and deleted. Retyping converts values where possible and never silently discards data without a warning.
     - **Items are notes.** Every item has a Markdown body, so links, search, backlinks, history and Publish all work on items. Opening an item shows its fields above the editor, with a button back to the project.
     - **Views.** Views appear as tabs. Each view stores its own filters, sort and settings. A project can have several views of the same type.
@@ -159,6 +161,47 @@ GSNotes is a personal note-taking app in the spirit of Joplin and OneNote. It is
     - **Also:** Evernote .enex and CSV.
     - **Test:** run each importer on a real sample file, and check the notebooks, tags, images, links and dates it creates.
 
+## Calendar sync
+21. **Calendar accounts** (desktop app):
+    - **Google Calendar API v3:** OAuth installed-app flow with PKCE and a loopback redirect.
+    - **Microsoft Graph:** /me/calendars, calendarView and events, signing in with PKCE.
+    - **CalDAV:** PROPFIND discovery, then REPORT calendar-query, plus PUT and DELETE, using an app password.
+    - **ICS links:** read-only, with recurrence, EXDATE, overrides and VTIMEZONE handled by ical.js.
+    - **.ics files:** import.
+    - **Credential storage:** tokens and passwords live only in the main process, encrypted with the OS keyring.
+    - **Sync:** runs automatically every N minutes.
+    - **Display:** each calendar's events appear in the Calendar view with its own color, can be shown or hidden, and open a details dialog with a Create meeting note button.
+    - **Tasks:** tasks with due dates are pushed to one chosen calendar as all-day events, two-way. Moving or renaming the event updates the task; a ✓ prefix means done; deleting the task removes the event.
+    - **Agenda:** an `{{agenda}}` template placeholder.
+    - **Test:** run against a real CalDAV server and stand-ins for the Google and Microsoft APIs. Cover recurrence and time zones, token refresh, two-way edits, and switching the task calendar.
+
+## Help and About
+22. **Help page** in the sidebar, opened with F1, the palette, and the desktop menu (Help → MyGSNotes+ Help, Keyboard shortcuts, Troubleshooting). Topics with a table of contents and a search box that filters them. Links inside Help jump to the matching view. Content that differs between web and desktop (install, OneNote files, calendar accounts, CORS) adapts to where it runs. `?` outside a text box opens the shortcuts. Test: F1 from any view opens Help; searching "ollama" leaves only the matching topics; a topic with no match shows a clear message.
+23. **About page** in the sidebar and from the version line at the bottom of it: GS+ mark, MyGSNotes+, Version 26.12.02, "© 2026 Gustavo Salazar. All rights reserved.", "By Gustavo Salazar", edition, data counts, where data is stored (the real profile folder in the desktop app), last backup, what's new, third-party licences, and Copy version info. Test: the desktop About shows the actual data folder and Electron/Chromium versions.
+24. **Desktop menu bar always visible** (File, Edit, View, Help). Commands sent before the page finishes loading are queued, so launcher actions work on a cold start.
+
+## Printing and PDF
+25. **Print anything** (new in 26.12.02). Ctrl/⌘+P, an editor toolbar button, a list-header button, a Print button in every view header, the palette, and desktop File → Print… / Save as PDF… (Ctrl+Shift+P).
+    - **Targets:** this note, selected preview text, the current list (notebook, tag, tasks, trash, search results), and the current view (Board, Calendar, Graph, Flashcards, Ask, Help, About, every project view).
+    - **Dialog:** live paper preview with page-count estimate; paper (Letter, A4, Legal, A5), orientation remembered per kind, margins, text size, details, backlinks, running header with "Page X of Y" (CSS page-margin boxes), link URLs, open collapsed sections, table of contents, one note per page, fit wide views, ink saver. List layouts: full notes, summary table, checklist. Flashcards: cut-out fold cards or Q&A list.
+    - **Rendering:** a print-only document (`#print-root`) with a fixed light palette; the app is hidden with `@media print`. Wide project views are scaled with `zoom` to the printable width. Canvases are snapshotted (dark theme inverted). Desktop: `webContents.print` and `printToPDF` (preferCSSPageSize) with a save dialog.
+    - **Test:** print a note, a notebook in all three layouts, flashcards both ways, Board, Calendar, Graph, and each project view to PDF; check page numbers, no app chrome, light colours in dark mode, and no console errors.
+
+## Board
+26. **Board with your own columns** (new in 26.12.02.3). Columns are stored as a board layout (id, name, colour, WIP limit, done flag, strict flag) that syncs and backs up; a task's column is its `status`, and its `done` flag follows the column. Features: add, rename, recolour, reorder, collapse and delete columns (delete moves tasks to a chosen column); WIP limits; quick add with `#tag !priority @date`; cards with priority, due status, checklist progress; card menu; filters, sort, swimlanes by priority or notebook; manual drag order; keyboard moves; hide old completed. Test: every action through the UI, drag-and-drop, vault encryption of the new fields, reload persistence, sync merge of the layout, printing.
+
+
+## Organizing notes
+27. **Note actions and subpages** (new in 26.12.02.3). Right-click menu (also ⋯ on rows, ⋯ in the editor, Shift+F10) with open, new note, new subpage, duplicate (with or without subpages), move to notebook, demote/promote (OneNote-style subpages via `parentId`, three levels), move up/down, make task/note, copy link, print, export, delete (with or without subpages); Restore / Delete forever in the Trash. Sort menu with Custom order (`listOrder`), multi-select, drag to a sidebar notebook, Undo on every change. Moving into or out of a vault re-encrypts or decrypts the note and its attachments.
+28. **Header icons and note kinds** (new in 26.12.02.4). Duplicate, Move and Delete icon buttons beside **+ Note** act on the selection or the open note (count badge; disabled with a tooltip when there is nothing to act on; Restore / Delete forever in the Trash). **+ Note** and the sidebar **+ New** open a "New note" chooser: Note, Task (due date), Checklist, Subpage, Today's daily note, Meeting notes, Flashcards, Project item, Quick capture, and every note in the Templates notebook; notebook picker, optional title, keys 1–9 / arrows / Enter, remembers the last kind. Alt+N stays instant (blank note). The sidebar shows the version under the app title (click for About). Test: every kind through the UI, keyboard choice, icons on single and multi-select, Undo, Trash icons, 390 px layout, dark theme.
+29. **Editor toolbar** (new in 26.12.02.5). One row of grouped icon buttons (Layout, Text, Lists, Insert, AI, Note) with tooltips and shortcuts; Heading, Insert, AI and Share menus; measured collapse (labels, then less-used buttons into Insert ▾) so it fits any width; arrow-key navigation; formatting through `execCommand('insertText')` so Ctrl+Z works; strikethrough, `==highlight==`, web link, numbered list, quote, headings, table, code block, divider, date, time.
+30. **Importance** (new in 26.12.02.5). Editable levels `{id, name, colour}` in settings (synced, newer wins), default level for new notes; note field `importance` (encrypted in vaults); the line under the title uses the level colour and 6 → 2 px thickness by rank; list dot, sort, `imp:` search, Markdown front matter, print rule; set via chip, note menu, palette, I key; Undo. Test: every control through the UI, thickness/colour computed styles, reorder/rename/remove with reassignment, reload, vault, print.
+
+31. **Visual (WYSIWYG) editing** (new in 26.12.02.6). Fourth layout `rich`: contenteditable built from `marked.lexer` tokens, one token (or one multi-token HTML element) per block, each top-level element tagged `data-mdi` with its source `raw` and a signature of its rendered HTML. On input, blocks whose HTML still matches are written back as their exact raw Markdown; others go through an HTML → Markdown converter (headings, emphasis, strike, ==mark==, code, links, [[wiki|alias]], gsres images/links, nested and ordered lists, task lists, quotes, fenced code, tables with alignment, hr, flashcard lines, raw HTML). Toolbar and shortcuts use execCommand (mark/code wrap via DOM), link dialogs, sanitized paste, Ctrl+click to follow links. Test: opening never changes a note; one edit changes only its block; full forced round trip of every construct and of every sample note renders identically; toolbar commands; undo; checklist Enter; paste sanitizing; attachments stay gsres://; speed on long notes.
+32. **Captioned toolbar** (new in 26.12.02.6). Every button is icon + name; groups spread with `justify-content: space-between`; measured fit hides buttons one at a time by a usage order (they appear in Insert ▾) and hides names only when even the essentials do not fit.
+33. **Two-row toolbar** (new in 26.12.02.7). Slim (28 px) icon + name buttons. Row 1: View · Insert (Attach, Dictate, Table, More ▾) · AI (Assist ▾) · Note (History, Print, Share ▾, Delete, More). Row 2: Style (Heading ▾) · Text (Bold, Italic, Strike, Highlight, Code) · Links (Web link, Note link) · Lists (Bullets, Numbers, Checklist, Quote). Category names on each group. Rows fit independently (names of categories → spacing → B/I/S names → hide by usage order into Insert → More ▾ → icons only). The bar must not use flex-wrap and must use `contain: inline-size`, or the rows stretch the editor column.
+34. **Notebook colour tags + subpage arrows + Note buttons** (new in 26.12.14.1). Folder record gets optional `color` (#rrggbb, empty = none). Notebook dialog (right-click / double-click) has a *Colour tag* radio group: 10 presets (Red #e03131, Orange #e8590c, Amber #f08c00, Green #2f9e44, Teal #0c8599, Blue #1c7ed6, Indigo #4c6ef5, Purple #9c36b5, Pink #d6336c, Grey #868e96), none, and a custom `<input type=color>`, with a live pill preview. The colour tints (via `--fc` + `color-mix`) the sidebar item (15% background, 3px inset edge), the list-header notebook name (pill), the editor notebook `<select>`, and the notebook label in note rows outside a folder view. Note rows of subpages show a ↳ SVG arrow (`ICONS.subpage`) before the title, with *Subpage of …* as its tooltip/label; the editor crumb *Subpage of* starts with the same arrow. The toolbar Note group (`.tb-note`) uses bordered 30px buttons with hover lift; Share is accent-filled, Delete red-outlined → solid red on hover; text on filled buttons uses `--surface` so dark mode stays readable.
+35. **Modern toolbar buttons** (new in 26.12.15). All `.ed-bar .tb-btn` are 30px bordered, 8px-radius buttons on `--surface` with a 1px shadow, hover lift (translateY(-1px)) and an accent ring when pressed/open. `.tb-seg` View switcher: segments are 26px buttons; the active one is accent-filled with `--surface` text. Fitting steps: lv2 tighter padding, lv3 B/I/S become 30px squares, lv6 icons only (32px squares). Subpages also show a ↳ badge (`.ed-title-sub`) before the editor title.
 ## Design
 - **Overall feel:** modern, calm and keyboard-first. Avoid generic AI-template looks.
 - **Fonts:** Atkinson Hyperlegible for body text, Bricolage Grotesque for headings, JetBrains Mono for code and data.

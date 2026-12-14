@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    Backup & restore page, automatic backups, and importers
    (Joplin .jex, Markdown folders, OneNote, HTML/MHT, Word)
@@ -262,7 +260,7 @@ async function importHtmlLike(files, sourceLabel) {
 
 /* ---------- OneNote notebooks (.onepkg / .one / OneDrive .zip) — desktop app ---------- */
 async function importOneNoteNative(paths) {
-  if (!window.gsDesktop?.oneNote) return toast('Opening OneNote files needs the GSNotes desktop app.', true, 5000);
+  if (!window.gsDesktop?.oneNote) return toast('Opening OneNote files needs the MyGSNotes+ desktop app.', true, 5000);
   const pd = progressDialog('Import from OneNote'); pd.set(0.1, 'Reading the OneNote file… large notebooks take a minute.');
   try {
     const r = await window.gsDesktop.oneNote(paths || null);
@@ -281,7 +279,7 @@ async function importOneNoteNative(paths) {
       if (++done % 5 === 0) pd.set(0.1 + 0.9 * done / r.pages.length, `Imported ${done} of ${r.pages.length} pages…`);
     }
     render();
-    pd.done(`Imported <b>${plural(done, 'page')}</b> from OneNote. Notebooks and sections became notebooks in GSNotes.` + (r.warnings.length ? `<br><span class="muted">${esc(r.warnings.slice(0, 3).join(' · '))}</span>` : ''));
+    pd.done(`Imported <b>${plural(done, 'page')}</b> from OneNote. Notebooks and sections became notebooks in MyGSNotes+.` + (r.warnings.length ? `<br><span class="muted">${esc(r.warnings.slice(0, 3).join(' · '))}</span>` : ''));
   } catch (e) { pd.done(`<span style="color:var(--bad)">${esc(e.message)}</span>`); }
 }
 
@@ -319,7 +317,7 @@ function payloadCounts(p) {
 async function restoreFlow(fileArg) {
   const f = fileArg || (await pickFiles('.json,application/json', false))[0]; if (!f) return;
   let payload;
-  try { payload = await openPayload(JSON.parse(await f.text())); } catch (e) { return toast(e instanceof SyntaxError ? 'That file isn’t a GSNotes backup (it isn’t valid JSON).' : e.message, true, 6000); }
+  try { payload = await openPayload(JSON.parse(await f.text())); } catch (e) { return toast(e instanceof SyntaxError ? 'That file isn’t a MyGSNotes+ backup (it isn’t valid JSON).' : e.message, true, 6000); }
   const c = payloadCounts(payload); const cur = payloadCounts({ notes: [...S.notes.values()], folders: [...S.folders.values()], projects: [...S.projects.values()], cards: [...S.cards.values()], resources: [...S.rawResources.values()] });
   const d = openDialog(`${dlgHead('Restore from backup')}
     <form class="dialog-b" id="rs-form">
@@ -340,6 +338,8 @@ async function restoreFlow(fileArg) {
       for (const st of ['notes', 'folders', 'versions', 'cards', 'resources', 'projects']) await DB.clear(st);
       S.tombstones = []; await DB.put('meta', { id: 'tombstones', value: [] });
       S.keys.clear(); S.ui.noteId = null;
+      if (payload.importance?.levels?.length) S.settings.importance = { ...structuredClone(payload.importance), updatedAt: 0 };
+      if (payload.board?.columns?.length) S.settings.board = { ...structuredClone(payload.board), updatedAt: 0 }; // the backup's board layout comes with it
     }
     const r = await mergePayload(payload);
     for (const k of ['inboxFolder', 'dailyFolder', 'templateFolder']) if (S.settings[k] && !S.folders.has(S.settings[k])) S.settings[k] = null;
@@ -392,7 +392,7 @@ async function viewBackup(V) {
       <p>A backup is one <code>.json</code> file with everything: notes, notebooks, projects, flashcards, attachments and vaults. Vault notes stay encrypted inside it. ${S.settings.sync.passphrase ? 'Your sync passphrase also encrypts the whole file.' : 'To encrypt the whole file, set a sync passphrase in Settings.'}</p>
       <div class="row"><button class="btn primary" data-bk="now">Back up now</button><button class="btn" data-bk="mdzip">Export everything as Markdown (.zip)</button></div>
       <h4 style="margin:8px 0 0">Automatic backups</h4>
-      ${autoDirSupported() ? `<p class="small">${desk ? 'GSNotes writes a backup file to a folder you choose while the app is open.' : 'Chrome and Edge can write backups to a folder you choose. The browser asks for permission again after a restart.'} Pick a folder that OneDrive, Dropbox or another backup tool already copies.</p>
+      ${autoDirSupported() ? `<p class="small">${desk ? 'MyGSNotes+ writes a backup file to a folder you choose while the app is open.' : 'Chrome and Edge can write backups to a folder you choose. The browser asks for permission again after a restart.'} Pick a folder that OneDrive, Dropbox or another backup tool already copies.</p>
         <div class="grid2"><label class="field">How often<select class="select" id="ab-every">${[[6, 'Every 6 hours'], [24, 'Daily'], [168, 'Weekly']].map(([h, l]) => `<option value="${h}"${(ab.everyHours || 24) === h ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field">Keep the newest<select class="select" id="ab-keep">${[5, 10, 30, 90].map((k) => `<option value="${k}"${(ab.keep || 10) === k ? ' selected' : ''}>${k} backups</option>`).join('')}</select></label></div>
         <div class="row"><button class="btn" data-bk="pickdir">${ab.label ? 'Change folder' : 'Choose folder'}</button>${ab.label ? `<label class="row small"><input type="checkbox" id="ab-on"${ab.on ? ' checked' : ''}> On</label><span class="muted small">Folder: ${esc(ab.label)}${ab.lastAt ? ` · last ${esc(fmtWhen(ab.lastAt))}` : ''}</span><button class="btn sm" data-bk="runauto">Run now</button>` : ''}</div>
@@ -400,7 +400,7 @@ async function viewBackup(V) {
       : '<p class="small muted">This browser can’t write to folders. Use “Back up now” regularly, or install the desktop app for automatic backups.</p>'}
     </section>
     <section><h3>Restore</h3>
-      <p>Open a GSNotes backup file. You’ll see what’s in it and choose to <b>merge</b> it with this device or <b>replace</b> everything.</p>
+      <p>Open a MyGSNotes+ backup file. You’ll see what’s in it and choose to <b>merge</b> it with this device or <b>replace</b> everything.</p>
       <div class="row"><button class="btn primary" data-bk="restore">Restore from a backup…</button></div>
     </section>
     <section><h3>Import from another app</h3>

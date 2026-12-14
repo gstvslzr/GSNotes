@@ -37,3 +37,10 @@ venv/
 *.egg-info/
 .pytest_cache/
 build/
+# --- MyGSNotes+ build output ---
+gsnotes/preview/
+gsnotes/desktop/out/
+gsnotes/desktop/deb/
+gsnotes/desktop/app/
+gsnotes/desktop/bin/
+*.deb.part*

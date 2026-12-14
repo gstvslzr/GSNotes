@@ -7,9 +7,20 @@ This project uses or loads the following third-party components. Each remains un
 |---|---|---|---|
 | dompurify | 3.1.6 | (MPL-2.0 OR Apache-2.0) | CDN (runtime load) — npm registry lookup |
 | mammoth | 1.13.0 | BSD-2-Clause | CDN (runtime load) — npm registry lookup |
+| ical.js | 2.2.1 | MPL-2.0 | CDN (runtime load) in the web app; bundled in the desktop app |
 | marked | 12.0.2 | MIT | CDN (runtime load) — license from built-in map, verify |
 | pdfjs-dist | 3.11.174 | Apache-2.0 | CDN (runtime load) — license from built-in map, verify |
 | tesseract.js | 5.1.1 | Apache-2.0 | CDN (runtime load) — npm registry lookup |
+
+
+Bundled in the Linux desktop app (`.deb`) only:
+
+| Component | Version | License | How it is used |
+|---|---|---|---|
+| Electron (includes Chromium and Node.js) | 44.5.1 | MIT (Chromium/Node.js notices ship in `LICENSES.chromium.html` inside the app) | Desktop runtime |
+| @fontsource/atkinson-hyperlegible, bricolage-grotesque, jetbrains-mono | 5.x | SIL Open Font License 1.1 | Bundled fonts |
+| @tesseract.js-data/eng, spa | 1.0.0 | MIT | Offline OCR language data |
+| @joplin/onenote-converter renderer (via `gsnotes-onenote`) | 3.7.1 | MPL-2.0 (see `gsnotes/desktop/onenote-cli/LICENSE-MPL-2.0`) | OneNote import helper |
 
 Full license texts are available from each component's upstream repository.
 Entries marked UNKNOWN must be verified by the maintainer before distribution.

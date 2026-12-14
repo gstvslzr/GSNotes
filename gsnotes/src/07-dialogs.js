@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
    Dialogs, command palette, quick capture
    ============================================================ */
@@ -25,13 +23,22 @@ function confirmDialog(title, text, okLabel, fn) {
   $('#cf-ok', d.el).onclick = async () => { d.close(); await fn(); };
 }
 
-function folderDialog(f) {
+function folderDialog(f, _unused = null, onCreated = null) {
   const editing = !!f;
   const parents = [...S.folders.values()].filter((x) => !x.vault && (!f || !descendantIds(f.id).includes(x.id)));
   const d = openDialog(`${dlgHead(editing ? 'Edit notebook' : 'New notebook')}
     <form class="dialog-b" id="fd-form">
       <label class="field">Name<input class="input" id="fd-name" value="${esc(f?.name || '')}" required autofocus></label>
       ${f?.vault ? '' : `<label class="field">Inside<select class="select" id="fd-parent"><option value="">— Top level —</option>${parents.map((p) => `<option value="${p.id}"${f?.parentId === p.id ? ' selected' : ''}>${esc(folderPath(p.id))}</option>`).join('')}</select></label>`}
+      ${(() => { const curC = isHexColor(f?.color) ? f.color.toLowerCase() : ''; const custom = curC && !FOLDER_COLORS.some(([c]) => c === curC);
+        return `<fieldset class="field fc-field"><legend>Colour tag</legend>
+        <div class="fc-swatches" role="radiogroup" aria-label="Notebook colour tag">
+          <label class="fc-sw fc-none" title="No colour"><input type="radio" name="fd-color" value=""${curC ? '' : ' checked'}><span aria-hidden="true">∅</span><span class="sr">No colour</span></label>
+          ${FOLDER_COLORS.map(([c, nm]) => `<label class="fc-sw" title="${nm}" style="--fc:${c}"><input type="radio" name="fd-color" value="${c}"${curC === c ? ' checked' : ''}><span aria-hidden="true"></span><span class="sr">${nm}</span></label>`).join('')}
+          <label class="fc-sw fc-custom" title="Custom colour" style="--fc:${custom ? curC : '#7048e8'}"><input type="radio" name="fd-color" value="custom"${custom ? ' checked' : ''}><span aria-hidden="true">+</span><span class="sr">Custom colour</span></label>
+          <input type="color" id="fd-color-custom" value="${custom ? curC : '#7048e8'}" aria-label="Custom colour">
+        </div>
+        <div class="fc-preview"><span class="small muted">Preview</span><span class="fc-pill" id="fd-color-pv">${esc(f?.name || 'Notebook')}</span></div></fieldset>`; })()}
       ${editing && f.id !== S.settings.inboxFolder ? `<details><summary class="small">Delete this notebook</summary><p class="small">Its notes move to the trash and sub-notebooks move up one level.</p><button type="button" class="btn danger" id="fd-del">Delete notebook</button></details>` : ''}
     </form>
     <div class="dialog-f"><button class="btn" data-close>Cancel</button><button class="btn primary" form="fd-form">${editing ? 'Save' : 'Create'}</button></div>`);
@@ -40,11 +47,24 @@ function folderDialog(f) {
     const name = $('#fd-name', d.el).value.trim(); if (!name) return;
     const parentId = $('#fd-parent', d.el)?.value || null;
     const obj = f || { id: uid(), createdAt: now() };
-    Object.assign(obj, { name, parentId: obj.vault ? null : parentId, updatedAt: now() });
+    const pick = $('input[name="fd-color"]:checked', d.el)?.value || '';
+    const color = pick === 'custom' ? $('#fd-color-custom', d.el).value : pick;
+    Object.assign(obj, { name, parentId: obj.vault ? null : parentId, color: isHexColor(color) ? color.toLowerCase() : '', updatedAt: now() });
     S.folders.set(obj.id, obj); await DB.put('folders', obj);
     d.close(); toast(editing ? 'Notebook saved' : `Created “${name}”`);
+    if (onCreated && !editing) { renderRail(); return onCreated(obj); }
     if (!editing) go('notes', { type: 'folder', id: obj.id }); else render();
   };
+  // colour tag: live preview; picking a custom colour selects the custom swatch
+  const pv = () => {
+    const pick = $('input[name="fd-color"]:checked', d.el)?.value || '';
+    const c = pick === 'custom' ? $('#fd-color-custom', d.el).value : pick;
+    const p = $('#fd-color-pv', d.el); p.style.cssText = isHexColor(c) ? `--fc:${c}` : ''; p.classList.toggle('on', isHexColor(c));
+    p.textContent = $('#fd-name', d.el).value.trim() || 'Notebook';
+    $('.fc-custom', d.el).style.setProperty('--fc', $('#fd-color-custom', d.el).value);
+  };
+  $('#fd-color-custom', d.el).addEventListener('input', () => { $('.fc-custom input', d.el).checked = true; pv(); });
+  d.el.addEventListener('change', pv); $('#fd-name', d.el).addEventListener('input', pv); pv();
   const del = $('#fd-del', d.el);
   if (del) del.onclick = async () => {
     if (f.vault && [...S.notes.values()].some((n) => n.folderId === f.id)) { toast('Move or permanently delete this vault’s notes first (including any in the trash).', true, 5000); return; }
@@ -133,7 +153,7 @@ async function historyDialog(n) {
   const vers = await getVersions(n);
   const d = openDialog(`${dlgHead('Version history — ' + esc(n.title || 'Untitled'))}
     <div class="dialog-b">
-      ${vers.length ? `<p class="small muted" style="margin:0">GSNotes saves a version when you pause editing for a minute and a half. Pick one to compare it with the current note.</p>
+      ${vers.length ? `<p class="small muted" style="margin:0">MyGSNotes+ saves a version when you pause editing for a minute and a half. Pick one to compare it with the current note.</p>
       <div class="ver-list">${vers.map((v, i) => `<button data-v="${i}" class="${i === Math.min(1, vers.length - 1) ? 'sel' : ''}"><span>${new Date(v.at).toLocaleString()}</span><span>${i === 0 ? 'current' : (v.body.length + ' chars')}</span></button>`).join('')}</div>
       <div id="vd-diff"></div>` : '<p>No saved versions yet.</p>'}
     </div>
@@ -163,7 +183,7 @@ function publishNote(n) {
   const html = publishHtml(n);
   const d = openDialog(`${dlgHead('Publish as a web page')}
     <div class="dialog-b">
-      <p style="margin:0">GSNotes builds a single, read-only HTML page from this note, with its images included. Upload it to any web host (GitHub Pages, Netlify, a SharePoint library) or email it.</p>
+      <p style="margin:0">MyGSNotes+ builds a single, read-only HTML page from this note, with its images included. Upload it to any web host (GitHub Pages, Netlify, a SharePoint library) or email it.</p>
       <p class="small muted" style="margin:0">Links to other notes become plain text. ${isVaultFolder(n.folderId) ? '<b>This note is in a vault — the published page is not encrypted.</b>' : ''}</p>
       <p class="small mono muted" style="margin:0">${(html.length / 1024).toFixed(1)} KB · ${esc(safeName(n.title))}.html</p>
     </div>
@@ -176,7 +196,7 @@ function publishHtml(n) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.title || 'Untitled')}</title>
 <style>:root{--bg:#fff;--fg:#17212c;--mut:#5b6877;--line:#dde3eb;--accent:#2547c9;--code:#f1f4f8}@media(prefers-color-scheme:dark){:root{--bg:#12171e;--fg:#e6ebf2;--mut:#9aa6b4;--line:#2a3442;--accent:#8aa2ff;--code:#1a222c}}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 "Atkinson Hyperlegible",system-ui,sans-serif}main{max-width:70ch;margin:0 auto;padding:48px 20px 80px}h1,h2,h3{line-height:1.25}h1.t{font-size:2.1em;margin:0 0 .2em}.meta{color:var(--mut);font-size:14px;margin-bottom:2em}a{color:var(--accent)}code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.88em}pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}img{max-width:100%;border-radius:6px}blockquote{border-left:3px solid var(--line);margin:0;padding-left:14px;color:var(--mut)}table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:5px 10px}.card-line{display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line)}footer{margin-top:4em;color:var(--mut);font-size:13px;border-top:1px solid var(--line);padding-top:1em}</style></head>
-<body><main><h1 class="t">${esc(n.title || 'Untitled')}</h1><div class="meta">Updated ${new Date(n.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}${(n.tags || []).length ? ' · ' + n.tags.map((t) => '#' + esc(t)).join(' ') : ''}</div>${body}<footer>Published from GSNotes</footer></main></body></html>`;
+<body><main><h1 class="t">${esc(n.title || 'Untitled')}</h1><div class="meta">Updated ${new Date(n.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}${(n.tags || []).length ? ' · ' + n.tags.map((t) => '#' + esc(t)).join(' ') : ''}</div>${body}<footer>Published from MyGSNotes+</footer></main></body></html>`;
 }
 
 /* ---------- quick capture ---------- */
@@ -197,7 +217,7 @@ function quickCapture() {
     if (voice.active) stopVoice();
     const [first, ...rest] = text.split('\n');
     const isTodo = $('#qc-task', d.el).checked;
-    const n = newNote({ folderId: S.settings.inboxFolder, title: first.replace(/^#+\s*/, '').slice(0, 120), body: rest.join('\n').trim(), isTodo, status: 'todo', due: isTodo ? $('#qc-due', d.el).value : '', tags: ['inbox'] });
+    const n = newNote({ folderId: S.settings.inboxFolder, title: first.replace(/^#+\s*/, '').slice(0, 120), body: rest.join('\n').trim(), isTodo, status: newTaskStatus(), due: isTodo ? $('#qc-due', d.el).value : '', tags: ['inbox'] });
     await saveNote(n, { snapshot: false });
     d.close(); toast('Captured to Inbox'); render();
   };
@@ -206,21 +226,24 @@ function quickCapture() {
 /* ---------- command palette ---------- */
 function commands() {
   const c = [
-    ['New note', 'Alt+N', () => createNote()], ['New task', '', () => createNote({ isTodo: true, status: 'todo' })],
+    ['New note', 'Alt+N', () => createNote()], ['New note…', '', () => newNoteDialog()], ['Edit importance levels…', '', () => importanceDialog()], ['New task', '', () => createNote({ isTodo: true, status: newTaskStatus() })], ['Add a board column', '', () => { boardUI.addingCol = true; go('board'); }], ['Board: column settings…', '', () => { go('board'); columnDialog(boardCols()[0].id); }],
     ['Today’s daily note', '', () => getOrCreateDaily().then((n) => openNote(n.id))], ['Quick capture', 'Alt+Q', quickCapture],
     ['New note from template', '', templateDialog], ['New notebook', '', () => folderDialog()], ['New vault notebook', '', vaultDialog],
+    ['Sync calendars', '', () => syncCalendars(true)], ['Calendar accounts', '', () => calendarsDialog()], ['Import an .ics calendar file', '', () => importIcsFile()], ['Export tasks as .ics', '', () => exportTasksIcs()],
     ['New project', '', newProjectDialog], ['Import CSV as a project', '', () => importCsvProject()],
     ['Go to All notes', '', () => go('notes')], ['Go to Tasks', '', () => go('tasks')], ['Go to Board', '', () => go('board')], ['Go to Calendar', '', () => go('calendar')],
     ['Go to Graph', '', () => go('graph')], ['Study flashcards', '', () => go('cards')], ['Ask my notes', '', () => go('ask')], ['Settings & sync', '', () => go('settings')],
+    ['Help', 'F1', () => openHelp()], ['Keyboard shortcuts', '?', () => openHelp('keys')], ['Troubleshooting', '', () => openHelp('trouble')], ['About MyGSNotes+', '', () => openAbout()], ['Third-party licences', '', () => openAbout('licences')],
     ['Search notes', '/', () => { go('notes'); setTimeout(() => $('#q')?.focus(), 30); }],
     ['Toggle dark mode', '', async () => { const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches); S.settings.theme = dark ? 'light' : 'dark'; applyTheme(); await saveSettings(); if (S.ui.view === 'graph') renderView(); }],
+    ['Print…', 'Ctrl+P', () => openPrint()], ...(window.gsDesktop?.printPdf ? [['Save as PDF…', 'Ctrl+Shift+P', () => openPrint({ pdf: true })]] : []), ['Print this list', '', () => { if (S.ui.view !== 'notes') go('notes'); openPrint({ target: 'list' }); }],
     ['Sync now', '', syncNow], ['Back up now', '', backupNow], ['Restore from a backup', '', () => restoreFlow()], ['Backup & import', '', () => go('backup')],
     ['Import from Joplin (.jex)', '', async () => { const [f] = await pickFiles('.jex', false); if (f) importJex(f); }], ['Import from OneNote', '', () => window.gsDesktop?.oneNote ? importOneNoteNative() : go('backup')], ['Import a Markdown folder', '', () => importMdFolder()], ['Import Markdown files', '', importMarkdown], ['Import Evernote (.enex)', '', importEnex],
   ];
   for (const p of S.projects.values()) c.push([`Open project: ${p.name}`, '', () => openProject(p.id)]);
   if (S.keys.size) c.push(['Lock all vaults', '', () => lockAll()]);
   const n = cur();
-  if (n && !n.locked && S.ui.view === 'notes') c.push(['Version history', '', () => historyDialog(n)], ['Summarize this note', '', () => aiSummarize(n)], ['Suggest tags', '', () => aiAutoTag(n)], ['Publish as web page', '', () => publishNote(n)], ['Attach image or PDF', '', attachDialog], ['Dictate into this note', '', () => toggleVoice()]);
+  if (n && !n.locked && S.ui.view === 'notes') c.push(['Insert today’s agenda', '', () => { setTimeout(() => { $('#ed-src')?.focus(); insertAtCursor('\n' + agendaMarkdown(ymd()) + '\n'); }, 50); }], ['Version history', '', () => historyDialog(n)], ['Summarize this note', '', () => aiSummarize(n)], ['Suggest tags', '', () => aiAutoTag(n)], ['Print this note', '', () => openPrint({ target: 'note' })], ['Duplicate note', 'Ctrl+D', () => duplicateNotes([n.id])], ['Set importance…', '', () => impMenu([n.id], { x: innerWidth / 2 - 120, y: 120 })], ...impLevels().map((l) => [`Importance: ${l.name}`, '', () => setImportance([n.id], l.id)]), ['Importance: none', '', () => setImportance([n.id], '')], ['Move note to notebook…', '', () => moveDialog([n.id])], ['New subpage', '', () => newNoteNear(n, { sub: true })], ['Demote note (make subpage)', '', () => demoteNote(n)], ['Promote note', '', () => promoteNote(n)], ['Note options…', '', () => openNoteMenu([n.id], { x: innerWidth / 2 - 120, y: 120 })], ['Publish as web page', '', () => publishNote(n)], ['Attach image or PDF', '', attachDialog], ['Dictate into this note', '', () => toggleVoice()]);
   return c;
 }
 function openPalette() {

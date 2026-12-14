@@ -1,7 +1,5 @@
-// SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2026 Gustavo Salazar
 /* ============================================================
-   Full-width views: Board, Calendar, Graph, Flashcards, Ask, Settings
+   Full-width views (the Board lives in 15-board.js): Calendar, Graph, Flashcards, Ask, Settings
    ============================================================ */
 let graphAnim = null;
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
@@ -14,30 +12,8 @@ function viewHead(title, extra = '') {
 function renderView() {
   if (graphAnim) { cancelAnimationFrame(graphAnim); graphAnim = null; }
   const V = $('#view');
-  const fn = { backup: viewBackup, project: viewProject, board: viewBoard, calendar: viewCalendar, graph: viewGraph, cards: viewCards, ask: viewAsk, settings: viewSettings }[S.ui.view];
-  if (fn) fn(V);
-}
-
-/* ---------- Board ---------- */
-function viewBoard(V) {
-  const tasks = liveNotes().filter((n) => n.isTodo && !n.locked);
-  const cols = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
-  const statusOf = (n) => n.done ? 'done' : (n.status || 'todo');
-  V.innerHTML = viewHead('Board', `<span class="muted small">Drag cards between columns. ${tasks.length} task${tasks.length === 1 ? '' : 's'}.</span><button class="btn sm primary" data-vact="newtask" style="margin-left:auto">+ Task</button>`) +
-    `<div class="view-body"><div class="board">${cols.map(([k, lbl]) => {
-      const items = tasks.filter((n) => statusOf(n) === k).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-      return `<div class="col" data-col="${k}"><h3>${lbl}<span class="mono">${items.length}</span></h3>${items.map((n) => `
-        <div class="kcard" draggable="true" data-id="${n.id}">
-          <div class="t">${esc(n.title || 'Untitled')}</div>
-          <div class="row small">${dueChip(n)}${n.folderId ? `<span class="muted">${esc(S.folders.get(n.folderId)?.name || '')}</span>` : ''}
-            <span style="margin-left:auto;display:flex;gap:2px">${k !== 'todo' ? `<button class="btn ghost sm" data-move="${n.id}" data-to="${k === 'done' ? 'doing' : 'todo'}" aria-label="Move left">←</button>` : ''}${k !== 'done' ? `<button class="btn ghost sm" data-move="${n.id}" data-to="${k === 'todo' ? 'doing' : 'done'}" aria-label="Move right">→</button>` : ''}</span></div>
-        </div>`).join('') || '<p class="muted small" style="margin:4px">Nothing here.</p>'}</div>`;
-    }).join('')}</div></div>`;
-}
-async function moveTask(id, to) {
-  const n = S.notes.get(id); if (!n) return;
-  n.status = to; n.done = to === 'done';
-  await saveNote(n, { snapshot: false }); renderView(); renderRail();
+  const fn = { help: viewHelp, about: viewAbout, backup: viewBackup, project: viewProject, board: viewBoard, calendar: viewCalendar, graph: viewGraph, cards: viewCards, ask: viewAsk, settings: viewSettings }[S.ui.view];
+  if (fn) { const r = fn(V); addPrintButton(V); if (r && r.then) r.then(() => addPrintButton(V)).catch(() => {}); }
 }
 
 /* ---------- Calendar ---------- */
@@ -50,18 +26,24 @@ function viewCalendar(V) {
     if (n.isTodo && n.due) (byDay[n.due] ||= []).push({ n, kind: 'task' });
     if (n.folderId === S.settings.dailyFolder && /^\d{4}-\d{2}-\d{2}$/.test(n.title)) (byDay[n.title] ||= []).push({ n, kind: 'daily' });
   }
-  const today = ymd();
+  const today = ymd(); const ext = eventsByDay(); const cfg = calCfg();
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const k = ymd(d);
-    const evs = byDay[k] || [];
+    const evs = byDay[k] || []; const xs = ext[k] || []; const total = evs.length + xs.length; const room = 4;
+    const xShown = xs.slice(0, Math.max(0, room - Math.min(evs.length, 2))); const tShown = evs.slice(0, room - xShown.length);
     cells += `<div class="day${d.getMonth() !== m ? ' other' : ''}${k === today ? ' today' : ''}" data-day="${k}"><span class="dn">${d.getDate()}</span>
-      ${evs.slice(0, 4).map((e) => `<button class="ev${e.kind === 'daily' ? ' daily' : ''}${e.n.done ? ' done' : ''}" data-open="${e.n.id}" title="${esc(e.n.title)}">${e.kind === 'daily' ? 'Daily note' : esc(e.n.title || 'Untitled')}</button>`).join('')}
-      ${evs.length > 4 ? `<span class="small muted">+${evs.length - 4} more</span>` : ''}</div>`;
+      ${xShown.map((e) => `<button class="ev ext" data-cev="${esc(e.key)}" style="--oc:var(--c${calColor(e)})" title="${esc(e.title)} · ${esc(fmtWhenEvent(e))}">${e.allDay ? '' : `<span class="evt">${esc(fmtTime(Math.max(e.start, d.getTime())))}</span> `}${esc(e.title)}</button>`).join('')}
+      ${tShown.map((e) => `<button class="ev${e.kind === 'daily' ? ' daily' : ''}${e.n.done ? ' done' : ''}" data-open="${e.n.id}" title="${esc(e.n.title)}">${e.kind === 'daily' ? 'Daily note' : (e.n.calLink ? '↻ ' : '') + esc(e.n.title || 'Untitled')}</button>`).join('')}
+      ${total > xShown.length + tShown.length ? `<button class="small muted more-btn" data-daylist="${k}">+${total - xShown.length - tShown.length} more</button>` : ''}</div>`;
   }
+  const errs = cfg.accounts.filter((a) => a.error).length;
+  const legend = cfg.accounts.flatMap((a) => a.calendars.filter((c) => c.show).map((c) => `<span class="legend-key"><i style="background:var(--c${c.color})"></i>${esc(c.name)}</span>`)).join('');
   V.innerHTML = viewHead(calMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
-    `<div class="row"><button class="btn sm" data-vact="calprev" aria-label="Previous month">‹</button><button class="btn sm" data-vact="caltoday">Today</button><button class="btn sm" data-vact="calnext" aria-label="Next month">›</button></div><span class="muted small">Click an empty spot on a day to add a task due that day.</span>`) +
-    `<div class="view-body"><div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dow">${d}</div>`).join('')}${cells}</div></div>`;
+    `<div class="row"><button class="btn sm" data-vact="calprev" aria-label="Previous month">‹</button><button class="btn sm" data-vact="caltoday">Today</button><button class="btn sm" data-vact="calnext" aria-label="Next month">›</button></div>
+     <div class="row" style="margin-left:auto">${cfg.accounts.length ? `<span class="muted small">${CAL.busy ? 'Syncing…' : cfg.lastSync ? 'Synced ' + esc(fmtWhen(cfg.lastSync)) : ''}</span><button class="btn sm" data-vact="calsync"${CAL.busy ? ' disabled' : ''}>Sync</button>` : ''}<button class="btn sm${cfg.accounts.length ? '' : ' primary'}" data-vact="calaccounts">${cfg.accounts.length ? 'Calendars' : 'Connect a calendar'}${errs ? ` <span style="color:var(--bad)">●</span>` : ''}</button></div>`) +
+    `<div class="view-body">${legend ? `<div class="row small" style="margin-bottom:10px">${legend}${cfg.pushTarget ? '<span class="muted">↻ = task synced to your calendar</span>' : ''}</div>` : `<p class="muted small" style="margin:0 0 10px">Click an empty spot on a day to add a task due that day. Connect Google, Outlook or iCloud to see your events here.</p>`}
+    <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dow">${d}</div>`).join('')}${cells}</div></div>`;
 }
 
 /* ---------- Graph ---------- */
@@ -179,7 +161,7 @@ function viewAsk(V) {
   V.innerHTML = viewHead('Ask my notes', `<span class="chip ${ai ? 'good' : ''}">${ai ? `AI: ${esc(S.settings.ai.provider === 'ollama' ? 'Ollama (local)' : 'OpenAI-compatible')} · ${esc(S.settings.ai.model)}` : 'No AI provider — showing best-matching passages'}</span>`) +
     `<div class="view-body"><div class="ask-out">
       <form id="ask-form" class="row"><input class="input grow" id="ask-q" placeholder="e.g. What did we decide about image imports?" value="${esc(askState.q)}" aria-label="Question"><button class="btn primary" type="submit">Ask</button></form>
-      ${ai ? '' : `<p class="muted small">Without an AI provider, GSNotes finds the passages most likely to answer your question. Connect a local model (Ollama) or an OpenAI-compatible API in <button class="btn ghost sm" data-vact="settings">Settings</button> for written answers with citations.</p>`}
+      ${ai ? '' : `<p class="muted small">Without an AI provider, MyGSNotes+ finds the passages most likely to answer your question. Connect a local model (Ollama) or an OpenAI-compatible API in <button class="btn ghost sm" data-vact="settings">Settings</button> for written answers with citations.</p>`}
       <div id="ask-res">${askState.html}</div>
     </div></div>`;
 }
@@ -193,7 +175,8 @@ function viewSettings(V) {
     <section><h3>Appearance</h3>
       <div class="grid2">
         <label class="field">Theme<select class="select" id="st-theme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${s.theme === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field">Editor opens in<select class="select" id="st-mode">${[['edit', 'Edit'], ['split', 'Split'], ['view', 'View']].map(([v, l]) => `<option value="${v}"${s.editorMode === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="field">Importance levels<button class="btn" type="button" id="st-imp" style="justify-self:start">Edit importance levels…</button></div>
+        <label class="field">Editor opens in<select class="select" id="st-mode">${[['edit', 'Source (Markdown)'], ['split', 'Split'], ['view', 'Preview'], ['rich', 'Visual (WYSIWYG)']].map(([v, l]) => `<option value="${v}"${s.editorMode === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       </div></section>
 
     <section><h3>Vaults &amp; auto-lock</h3>
@@ -202,7 +185,7 @@ function viewSettings(V) {
       <div class="row">${vaults.map((v) => `<span class="chip ${vaultUnlocked(v.id) ? 'good' : ''}">${vaultUnlocked(v.id) ? '◌' : '🔒'} ${esc(v.name)}</span>`).join('') || '<span class="muted small">No vaults yet.</span>'}<button class="btn sm" data-vact="newvault">New vault</button></div></section>
 
     <section><h3>AI assistant</h3>
-      <p>Powers meaning search, Ask my notes, summaries, tag suggestions and card generation. <b>Ollama</b> runs on your own computer, so notes never leave it. An <b>OpenAI-compatible API</b> sends the relevant note text to that provider. Without a provider, GSNotes uses built-in offline methods.</p>
+      <p>Powers meaning search, Ask my notes, summaries, tag suggestions and card generation. <b>Ollama</b> runs on your own computer, so notes never leave it. An <b>OpenAI-compatible API</b> sends the relevant note text to that provider. Without a provider, MyGSNotes+ uses built-in offline methods.</p>
       <div class="grid2">
         <label class="field">Provider<select class="select" id="st-ai">${[['none', 'None (offline methods)'], ['ollama', 'Ollama (local)'], ['openai', 'OpenAI-compatible API']].map(([v, l]) => `<option value="${v}"${ai.provider === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field">Server URL<input class="input" id="st-ai-url" value="${esc(ai.url)}" placeholder="http://localhost:11434"></label>
@@ -220,13 +203,13 @@ function viewSettings(V) {
       </div>
       <p class="small muted">Dictation uses your browser’s speech service. In Chrome and Edge that service runs on the browser maker’s servers, so audio leaves your device. Text recognition runs on your device after a one-time download of its language data.</p>
       <label class="row"><input type="checkbox" id="st-notify" ${s.remindersOn ? 'checked' : ''}> Show reminder notifications</label>
-      <p class="small muted">Reminders fire while GSNotes is open (as a tab or installed app). A web app cannot wake itself when fully closed without a push server.</p></section>
+      <p class="small muted">Reminders fire while MyGSNotes+ is open (as a tab or installed app). A web app cannot wake itself when fully closed without a push server.</p></section>
 
     <section><h3>Sync &amp; backup</h3>
       <p>Your notes live on this device. Sync copies them to a place you control. Choose a sync passphrase to encrypt the sync file end-to-end; vault notes stay encrypted either way.</p>
       <label class="field">Sync passphrase (optional, encrypts the sync file)<input class="input" type="password" id="st-pass" value="${esc(sy.passphrase)}" autocomplete="new-password"></label>
       <h4 style="margin:6px 0 0">Folder sync ${fsOk ? '' : '<span class="chip">Chrome / Edge only</span>'}</h4>
-      <p class="small">Pick a folder inside <b>OneDrive</b>, <b>SharePoint</b> (synced library), <b>Dropbox</b> or <b>iCloud Drive</b> and that service’s desktop app carries it to the cloud. GSNotes writes <code>gsnotes-sync.json</code> plus one readable <code>.md</code> file per note.</p>
+      <p class="small">Pick a folder inside <b>OneDrive</b>, <b>SharePoint</b> (synced library), <b>Dropbox</b> or <b>iCloud Drive</b> and that service’s desktop app carries it to the cloud. MyGSNotes+ writes <code>gsnotes-sync.json</code> plus one readable <code>.md</code> file per note.</p>
       <div class="row"><button class="btn" data-vact="pickdir" ${fsOk ? '' : 'disabled'}>Choose folder</button><button class="btn primary" data-vact="syncdir" ${fsOk && sy.dirName ? '' : 'disabled'}>Sync now</button><span class="muted small">${sy.dirName ? 'Folder: ' + esc(sy.dirName) : 'No folder chosen'}</span></div>
       <h4 style="margin:6px 0 0">WebDAV (Nextcloud, ownCloud, Synology, self-hosted)</h4>
       <div class="grid2">
@@ -245,9 +228,12 @@ function viewSettings(V) {
         <button class="btn primary" data-view-go="backup">Open Backup &amp; import</button>
       </div></section>
 
+    <section><h3>About</h3>
+      <div class="about"><div class="brand-mark big" aria-hidden="true">GS+</div><div><b class="about-name">${APP_NAME}</b><br><span class="mono small">Version ${APP_VERSION}</span><br><span class="small">${APP_COPYRIGHT}. All rights reserved.</span><br><span class="small muted">By Gustavo Salazar</span></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-hact="help">Help</button><button class="btn" data-hact="about">About MyGSNotes+</button></div></section>
     <section><h3>App</h3>
-      <div class="row">${IS_DESKTOP ? '' : `<button class="btn" data-vact="install" id="install-btn" ${deferredInstall ? '' : 'disabled'}>Install GSNotes</button>`}<span class="muted small" id="storage-est"></span></div>
-      <p class="small muted">${IS_DESKTOP ? 'Desktop app ' + esc(window.gsDesktop.version || '') + '. Notes are stored in your user profile. Press Ctrl+Alt+N anywhere for quick capture.' : IN_FRAME ? 'You are viewing a preview. Downloads, dictation, notifications, folder sync and installation work in the installed app.' : 'Installed apps work offline after the first load.'}</p>
+      <div class="row">${IS_DESKTOP ? '' : `<button class="btn" data-vact="install" id="install-btn" ${deferredInstall ? '' : 'disabled'}>Install MyGSNotes+</button>`}<span class="muted small" id="storage-est"></span></div>
+      <p class="small muted">${IS_DESKTOP ? 'Desktop app ' + APP_VERSION + '. Notes are stored in your user profile. Press Ctrl+Alt+N anywhere for quick capture.' : IN_FRAME ? 'You are viewing a preview. Downloads, dictation, notifications, folder sync and installation work in the installed app.' : 'Installed apps work offline after the first load.'}</p>
       <div class="row"><button class="btn danger" data-vact="wipe">Erase all data on this device</button></div></section>
   </div></div>`;
   navigator.storage?.estimate?.().then((e) => { const el = $('#storage-est'); if (el && e.usage != null) el.textContent = `Using ${(e.usage / 1048576).toFixed(1)} MB of storage`; }).catch(() => {});
@@ -257,22 +243,26 @@ function viewEvents() {
   const V = $('#view');
   V.addEventListener('click', async (e) => {
     const src = e.target.closest('[data-src]'); if (src) { e.preventDefault(); return openNote(src.dataset.src); }
+    if (e.target.closest('#st-imp')) return importanceDialog();
     if (S.ui.view === 'calendar') {
+      const cev = e.target.closest('[data-cev]'); if (cev) { const x = CAL.events.get(cev.dataset.cev); return x && eventDialog(x); }
+      const dl = e.target.closest('[data-daylist]'); if (dl) return dayListDialog(dl.dataset.daylist);
       const ev = e.target.closest('[data-open]'); if (ev) return openNote(ev.dataset.open);
       const day = e.target.closest('.day');
-      if (day && !e.target.closest('button')) return createNote({ isTodo: true, status: 'todo', due: day.dataset.day, title: '' });
+      if (day && !e.target.closest('button')) return createNote({ isTodo: true, status: newTaskStatus(), due: day.dataset.day, title: '' });
     }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.open) return openNote(b.dataset.open);
-    if (b.dataset.move) return moveTask(b.dataset.move, b.dataset.to);
     if (b.dataset.grade) return gradeCard(+b.dataset.grade);
     if (b.dataset.viewGo) return go(b.dataset.viewGo);
     const s = S.settings;
     switch (b.dataset.vact) {
       case 'rail': return setPane('rail');
-      case 'newtask': return createNote({ isTodo: true, status: 'todo' });
+      case 'newtask': return createNote({ isTodo: true, status: newTaskStatus() });
       case 'calprev': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); return renderView();
       case 'calnext': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); return renderView();
+      case 'calsync': return syncCalendars(true);
+      case 'calaccounts': return calendarsDialog();
       case 'caltoday': { const d = new Date(); calMonth = new Date(d.getFullYear(), d.getMonth(), 1); return renderView(); }
       case 'study': return startStudy(false);
       case 'cram': return startStudy(true);
@@ -311,9 +301,4 @@ function viewEvents() {
     try { askState.html = await askNotes(askState.q); } catch (err) { askState.html = `<div class="note-box">${esc(err.message)}</div>`; }
     if (S.ui.view === 'ask') $('#ask-res').innerHTML = askState.html;
   });
-  V.addEventListener('dragstart', (e) => { const c = e.target.closest('.kcard'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; } });
-  V.addEventListener('dragover', (e) => { const col = e.target.closest('.col'); if (col) { e.preventDefault(); $$('.col').forEach((x) => x.classList.toggle('drop', x === col)); } });
-  V.addEventListener('dragleave', (e) => { if (!e.relatedTarget?.closest?.('.col')) $$('.col').forEach((x) => x.classList.remove('drop')); });
-  V.addEventListener('drop', (e) => { const col = e.target.closest('.col'); if (!col) return; e.preventDefault(); $$('.col').forEach((x) => x.classList.remove('drop')); moveTask(e.dataTransfer.getData('text/plain'), col.dataset.col); });
-  V.addEventListener('click', (e) => { const c = e.target.closest('.kcard'); if (c && !e.target.closest('button')) openNote(c.dataset.id); });
 }
